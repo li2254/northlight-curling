@@ -1,16 +1,11 @@
-// NORTHLIGHT CURLING — make.fun staging entry (Node 22, TypeScript).
-//
-// Stages game/ and screenshots/ into the output directory and writes
-// dossier.json using the official kit's buildDossier(). The staging is
-// deterministic (sorted traversal, no timestamps) and writes directly
-// into the output directory — no temporary directory is created in its
-// parent, which may be read-only.
-import { buildDossier } from "./vendor/makefun-game.ts";
-import * as fs from "node:fs";
-import * as path from "node:path";
-import { fileURLToPath } from "node:url";
+import {
+  copyFileSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync,
+} from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildDossier } from './vendor/makefun-game.ts';
 
-const CAPS = {
+const caps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
@@ -18,107 +13,83 @@ const CAPS = {
   game_path_max_bytes: 1000,
 };
 
-const sourceDir = path.dirname(fileURLToPath(import.meta.url));
-const outputDir = path.resolve(process.env.MAKEFUN_OUTPUT_DIR ?? "dist");
+const sourceDir = dirname(fileURLToPath(import.meta.url));
+const outputDir = resolve(process.env.MAKEFUN_OUTPUT_DIR || 'dist');
+const gameDir = join(sourceDir, 'game');
+const screenshotsDir = join(sourceDir, 'screenshots');
 
-function isInside(child: string, parent: string): boolean {
-  const rel = path.relative(parent, child);
-  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+function contains(parent: string, child: string): boolean {
+  const path = relative(parent, child);
+  return !isAbsolute(path) && path !== '..' && !path.startsWith('..' + sep);
 }
 
-// Refuse any output location that would replace the source tree.
-function guardOutputDir(): void {
-  if (outputDir === path.parse(outputDir).root) {
-    throw new Error(`refusing to stage into filesystem root: ${outputDir}`);
+function checkOutput(dir: string) {
+  if (dirname(dir) === dir || contains(dir, sourceDir) ||
+      contains(gameDir, dir) || contains(screenshotsDir, dir)) {
+    throw new Error(`Unsafe output directory: ${dir}`);
   }
-  if (outputDir === sourceDir || isInside(sourceDir, outputDir)) {
-    throw new Error(
-      `output dir ${outputDir} would replace the source tree ${sourceDir}`);
-  }
-  for (const sub of ["game", "screenshots"]) {
-    const src = path.join(sourceDir, sub);
-    if (outputDir === src || isInside(src, outputDir)) {
-      throw new Error(`output dir ${outputDir} would replace source ${src}`);
+}
+
+checkOutput(outputDir);
+mkdirSync(outputDir, { recursive: true });
+checkOutput(realpathSync(outputDir));
+
+let gameFiles = 0;
+let gameBytes = 0;
+
+function stageGame(prefix = '') {
+  const dest = join(outputDir, 'game', prefix);
+  mkdirSync(dest, { recursive: true });
+  for (const name of readdirSync(join(gameDir, prefix)).sort()) {
+    const path = prefix ? `${prefix}/${name}` : name;
+    if (Buffer.byteLength(path) > caps.game_path_max_bytes) {
+      throw new Error(`Game path too long: ${path}`);
     }
-  }
-}
-
-function listFilesSorted(dir: string): string[] {
-  const found: string[] = [];
-  const walk = (d: string): void => {
-    const entries = fs.readdirSync(d, { withFileTypes: true })
-      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const entry of entries) {
-      const full = path.join(d, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.isFile()) found.push(full);
+    const src = join(gameDir, path);
+    const info = lstatSync(src);
+    if (info.isDirectory()) {
+      stageGame(path);
+      continue;
     }
-  };
-  walk(dir);
-  return found.sort();
-}
-
-function stageTree(sub: string, keep?: (rel: string) => boolean): number {
-  const srcDir = path.join(sourceDir, sub);
-  const dstDir = path.join(outputDir, sub);
-  fs.rmSync(dstDir, { recursive: true, force: true });
-  fs.mkdirSync(dstDir, { recursive: true });
-  let count = 0;
-  let bytes = 0;
-  for (const file of listFilesSorted(srcDir)) {
-    const rel = path.relative(srcDir, file);
-    if (keep && !keep(rel)) continue;
-    const relPosix = rel.split(path.sep).join("/");
-    if (Buffer.byteLength(relPosix) > CAPS.game_path_max_bytes) {
-      throw new Error(`path too long: ${relPosix}`);
+    if (!info.isFile()) throw new Error(`Unsupported game entry: ${path}`);
+    gameFiles++;
+    gameBytes += info.size;
+    if (gameFiles > caps.game_max_files || gameBytes > caps.game_max_bytes) {
+      throw new Error(`Game exceeds limits: ${gameFiles} files, ${gameBytes} bytes`);
     }
-    const data = fs.readFileSync(file);
-    bytes += data.length;
-    const dst = path.join(dstDir, rel);
-    fs.mkdirSync(path.dirname(dst), { recursive: true });
-    fs.writeFileSync(dst, data);
-    count++;
+    copyFileSync(src, join(dest, name));
   }
-  if (sub === "game" && bytes > CAPS.game_max_bytes) {
-    throw new Error(`game/ is ${bytes} bytes, over the ${CAPS.game_max_bytes} cap`);
-  }
-  return count;
 }
 
-async function main(): Promise<void> {
-  guardOutputDir();
-  fs.mkdirSync(outputDir, { recursive: true });
-
-  const gameFiles = stageTree("game");
-  if (gameFiles === 0 || gameFiles > CAPS.game_max_files) {
-    throw new Error(
-      `game/ must contain 1..${CAPS.game_max_files} files, got ${gameFiles}`);
-  }
-  const shots = stageTree("screenshots",
-    (rel) => rel.toLowerCase().endsWith(".jpg"));
-  if (shots === 0 || shots > CAPS.screenshots.max) {
-    throw new Error(
-      `screenshots/ must contain 1..${CAPS.screenshots.max} JPGs, got ${shots}`);
-  }
-
-  const dossier: unknown = await buildDossier(outputDir, CAPS);
-  const dossierPath = path.join(outputDir, "dossier.json");
-  if (typeof dossier === "string") {
-    fs.writeFileSync(dossierPath, dossier);
-  } else if (dossier instanceof Uint8Array) {
-    fs.writeFileSync(dossierPath, dossier);
-  } else if (dossier !== undefined && dossier !== null) {
-    fs.writeFileSync(dossierPath, JSON.stringify(dossier, null, 2) + "\n");
-  }
-  // Fail fast if dossier.json exceeds the competition gate cap (1536 KiB).
-  const dossierBytes = fs.statSync(dossierPath).size;
-  if (dossierBytes > 1572864) {
-    throw new Error(
-      `dossier.json is ${dossierBytes} bytes, over the 1572864 byte (1536 KiB) cap`);
-  }
-  console.log(
-    `staged ${gameFiles} game file(s), ${shots} screenshot(s), ` +
-    `dossier ${dossierBytes} byte(s) -> ${outputDir}`);
+const screenshots = readdirSync(screenshotsDir)
+  .filter(name => name.endsWith('.jpg') && lstatSync(join(screenshotsDir, name)).isFile())
+  .sort();
+if (screenshots.length < 1 || screenshots.length > caps.screenshots.max) {
+  throw new Error(`Expected 1–4 JPG screenshots, found ${screenshots.length}`);
 }
 
-await main();
+const screenshotDest = join(outputDir, 'screenshots');
+rmSync(join(outputDir, 'game'), { recursive: true, force: true });
+rmSync(screenshotDest, { recursive: true, force: true });
+stageGame();
+if (!gameFiles) throw new Error('Game directory is empty');
+mkdirSync(screenshotDest);
+for (const name of screenshots) {
+  copyFileSync(join(screenshotsDir, name), join(screenshotDest, name));
+}
+console.log(`Staged ${gameFiles} game file${gameFiles === 1 ? "" : "s"} (${gameBytes} bytes) and ${screenshots.length} screenshots`);
+
+const dossierPath = join(outputDir, 'dossier.json');
+rmSync(dossierPath, { force: true });
+const dossier: unknown = await buildDossier(outputDir, caps);
+if (typeof dossier === 'string' || dossier instanceof Uint8Array) {
+  writeFileSync(dossierPath, dossier);
+} else if (dossier !== null && typeof dossier === 'object') {
+  writeFileSync(dossierPath, JSON.stringify(dossier, null, 2));
+}
+
+const info = lstatSync(dossierPath);
+if (!info.isFile() || info.size > 1572864) {
+  throw new Error(`Invalid dossier.json: expected a file of at most 1572864 bytes, got ${info.size} bytes`);
+}
+console.log(`dossier.json: ${info.size} bytes`);
