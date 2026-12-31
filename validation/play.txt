@@ -1,0 +1,15 @@
+Native Canvas | inline game loaded without network APIs
+  aim.jpg  1440 × 810  256459 B
+  sweep.jpg  1440 × 810  243168 B
+PASS mouse aim lock, wheel, drag, keys, audio toggle, difficulty, help, sweep, blur, CPU speed
+  portrait.jpg  780 × 1688  240946 B
+PASS sweep release marker equals actual finish after resizing and resuming
+PASS portrait aim, multi-touch lock, pointer cancellation, rotation, modal isolation, 9 viewports
+  End 1 • 2-0 • next hammer CPU
+  End 2 • 2-2 • next hammer YOU
+  End 3 • 4-2 • next hammer CPU
+  End 4 • 4-5 • next hammer YOU
+  End 5 • 5-5 • next hammer CPU
+PASS touch-only Rookie match | 6 ends | 48 + 48 stones | final 6-5
+  final.jpg  1440 × 810  250903 B
+PASS rematch resets scoreboard and stones

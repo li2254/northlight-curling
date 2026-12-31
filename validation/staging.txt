@@ -1,0 +1,10 @@
+Node v24.22.1
+staged 1 game file(s), 4 screenshot(s), dossier 1398193 byte(s) -> /tmp/northlight-kYV6KB
+PASS 1 offline file, 1 inline script, no external references, 72058 bytes
+PASS dossier matches official buildDossier byte for byte, 1398193 / 1572864 B
+PASS source complete, dossier text 72256 / 163840 B
+PASS aim.jpg 256459 / 262144 B
+PASS final.jpg 250903 / 262144 B
+PASS portrait.jpg 240946 / 262144 B
+PASS sweep.jpg 243168 / 262144 B
+PASS cover aim.jpg
