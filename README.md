@@ -1,5 +1,10 @@
 # NORTHLIGHT CURLING
 
+[![make.fun · best-curling-game-20261228-2125](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
+[![rank](https://make.fun/badge/best-curling-game-20261228-2125/li2254/northlight-curling/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
+[![reward](https://make.fun/badge/best-curling-game-20261228-2125/li2254/northlight-curling/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
+
+
 An outdoor curling match under the northern lights, built for [make.fun](https://make.fun).
 
 Open [game/index.html](game/index.html) directly in a modern browser. The entire game runs offline. The opening position drops you into end 3, leading 4–3 with the hammer. Yellow is closest to the button. Try a draw around the guard, or switch to Hit and take the yellow stone out.
